@@ -59,6 +59,14 @@ describe("paramsForCommand", () => {
 		assert.ok(keys("1c-platform-tools.test.configure").includes("frameworks"));
 	});
 
+	it("прогон в сеансе Vanessa Automation получает файл и сценарий, состояние - прогон", () => {
+		const run = keys("1c-platform-tools.test.vanessaSessionRun");
+		assert.ok(run.includes("featurePath"));
+		assert.ok(run.includes("scenario"));
+		assert.ok(keys("1c-platform-tools.test.vanessaSessionStatus").includes("runId"));
+		assert.ok(!keys("1c-platform-tools.test.vanessaSessionStart").includes("featurePath"));
+	});
+
 	it("командам тестовых расширений тоже доступен отбор", () => {
 		assert.ok(keys("1c-platform-tools.test.loadExtensions").includes("extensions"));
 		assert.ok(keys("1c-platform-tools.test.compileExtensions").includes("extensions"));

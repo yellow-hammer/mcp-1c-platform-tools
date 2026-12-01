@@ -103,6 +103,28 @@ const enterpriseShape = {
 		.describe("Строка параметров запуска /C для внешней обработки"),
 } as const;
 
+/** Прогон в открытом сеансе Vanessa Automation. */
+const vanessaSessionRunShape = {
+	featurePath: z
+		.string()
+		.describe("Файл .feature: относительно projectPath или абсолютный. Каталог не принимается"),
+	scenario: z
+		.string()
+		.optional()
+		.describe(
+			"Имя сценария файла целиком, с учётом регистра. Без параметра выполняется весь файл. " +
+			"Контекст файла при этом не выполняется: клиент тестирования должен быть уже подключён"
+		),
+} as const;
+
+/** Состояние открытого сеанса Vanessa Automation. */
+const vanessaSessionStatusShape = {
+	runId: z
+		.string()
+		.optional()
+		.describe("Идентификатор прогона из ответа test_vanessaSessionRun. Сеанс хранит только последний прогон"),
+} as const;
+
 /** Управление сеансами: параметры разового вызова, подключение берётся из профиля. */
 const sessionShape = {
 	lockMessage: z
@@ -416,6 +438,12 @@ export function paramsForCommand(commandId: string): ToolParamsShape {
 	}
 	if (commandId === "1c-platform-tools.test.configure") {
 		Object.assign(shape, frameworksShape);
+	}
+	if (commandId === "1c-platform-tools.test.vanessaSessionRun") {
+		Object.assign(shape, vanessaSessionRunShape);
+	}
+	if (commandId === "1c-platform-tools.test.vanessaSessionStatus") {
+		Object.assign(shape, vanessaSessionStatusShape);
 	}
 	// Обработку и строку /C принимают и запуск Предприятия, и запуск обработки
 	if (commandId === "1c-platform-tools.run.enterprise" || commandId === "1c-platform-tools.epf.run") {
