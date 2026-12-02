@@ -107,6 +107,8 @@ const enterpriseShape = {
 const vanessaSessionRunShape = {
 	featurePath: z
 		.string()
+		.trim()
+		.min(1)
 		.describe("Файл .feature: относительно projectPath или абсолютный. Каталог не принимается"),
 	scenario: z
 		.string()
