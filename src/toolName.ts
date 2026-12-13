@@ -2,7 +2,7 @@ import type { CommandDescriptor } from "./commandDescriptor.js";
 
 /**
  * Формирование имён MCP-инструментов из commandId с учётом лимита длины (60 символов).
- * См. .cursor/rules/naming-abbreviations.mdc
+ * См. [правила именования](../AGENTS.md#имена-инструментов).
  */
 
 export const MCP_SERVER_NAME = "mcp-1c-platform-tools";
