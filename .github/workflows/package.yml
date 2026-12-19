@@ -1,0 +1,25 @@
+name: VSIX
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  package:
+    name: Проверить состав VSIX
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+      - name: Установить зависимости
+        run: npm ci
+      - name: Проверить состав пакета
+        run: |
+          npm run package -- --out "$RUNNER_TEMP/test.vsix"
+          unzip -Z1 "$RUNNER_TEMP/test.vsix" > "$RUNNER_TEMP/contents"
+          if grep -Ei '^extension/(\.(agents|claude|cursor|github)/|(AGENTS|CLAUDE)\.md$)' "$RUNNER_TEMP/contents"; then
+            exit 1
+          fi

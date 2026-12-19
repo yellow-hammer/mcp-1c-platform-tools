@@ -1,6 +1,6 @@
 /**
  * Тест: имена MCP-инструментов не превышают лимит 60 символов (сервер + имя).
- * См. .cursor/rules/naming-abbreviations.mdc
+ * См. [правила именования](../AGENTS.md#имена-инструментов).
  */
 import { describe, it } from "node:test";
 import assert from "node:assert";

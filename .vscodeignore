@@ -36,3 +36,7 @@ node_modules/**
 # Локальные и временные
 *.log
 .DS_Store
+
+.agents/**
+AGENTS.md
+CLAUDE.md
