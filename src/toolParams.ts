@@ -32,7 +32,7 @@ const settingsShape = {
 	settingsFile: z
 		.string()
 		.optional()
-		.describe("Путь к файлу настроек vanessa-runner относительно projectPath. По умолчанию: env.json"),
+		.describe("Путь к файлу настроек vanessa-runner относительно projectPath. По умолчанию используется активный профиль проекта"),
 	ibConnection: z
 		.string()
 		.optional()
@@ -101,6 +101,36 @@ const enterpriseShape = {
 		.string()
 		.optional()
 		.describe("Строка параметров запуска /C для внешней обработки"),
+} as const;
+
+/** Прогон в открытом сеансе Vanessa Automation. */
+const vanessaSessionRunShape = {
+	wait: commonShape.wait.describe(
+		"По умолчанию true. Для отладки передайте false, сохраните runId из ответа и проверьте результат через test_vanessaSessionStatus"
+	),
+	featurePath: z
+		.string()
+		.trim()
+		.min(1)
+		.describe("Файл .feature: относительно projectPath или абсолютный. Каталог не принимается"),
+	scenario: z
+		.string()
+		.trim()
+		.min(1, "Укажите имя сценария или уберите scenario для запуска файла целиком")
+		.optional()
+		.describe(
+			"Точное имя сценария с учётом регистра. Перед сценарием выполняется Контекст файла. Для всего файла не передавайте scenario"
+		),
+} as const;
+
+/** Статус и остановка относятся к последнему прогону выбранного сеанса VA. */
+const vanessaRunIdShape = {
+	runId: z
+		.string()
+		.trim()
+		.min(1, "Укажите runId из ответа test_vanessaSessionRun")
+		.optional()
+		.describe("Идентификатор из test_vanessaSessionRun. При несовпадении команда отклоняется. Без поля выбирается последний прогон"),
 } as const;
 
 /** Управление сеансами: параметры разового вызова, подключение берётся из профиля. */
@@ -416,6 +446,12 @@ export function paramsForCommand(commandId: string): ToolParamsShape {
 	}
 	if (commandId === "1c-platform-tools.test.configure") {
 		Object.assign(shape, frameworksShape);
+	}
+	if (commandId === "1c-platform-tools.test.vanessaSessionRun") {
+		Object.assign(shape, vanessaSessionRunShape);
+	}
+	if (commandId === "1c-platform-tools.test.vanessaSessionStatus" || commandId === "1c-platform-tools.test.vanessaSessionStop") {
+		Object.assign(shape, vanessaRunIdShape);
 	}
 	// Обработку и строку /C принимают и запуск Предприятия, и запуск обработки
 	if (commandId === "1c-platform-tools.run.enterprise" || commandId === "1c-platform-tools.epf.run") {

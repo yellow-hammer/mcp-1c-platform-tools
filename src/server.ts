@@ -115,7 +115,7 @@ export const SERVER_INSTRUCTIONS = [
 	"",
 	"В окне VS Code может быть несколько проектов (каталогов с packagedef), инструменты без projectPath выполняются в текущем. project_list возвращает проекты окна с их видом (designer и edt по формату исходного кода 1С, onec без исходного кода, onescript) и текущий проект, project_select с параметром root делает проект текущим, в том числе для пользователя. project_init создаёт packagedef в каталоге из обязательного projectPath и делает этот проект текущим: пустой каталог получает описание проекта 1С, каталог с файлами .os или каталогами классов и модулей — описание пакета OneScript. У остальных инструментов projectPath выполняет один вызов в указанном проекте и текущий проект не меняет; относительный путь считается от текущего проекта.",
 	"",
-	"По умолчанию инструмент ждёт завершения операции и возвращает исход: сводку прогона тестов, ошибки синтаксического контроля, код возврата и хвост вывода. Ожидание длится до получаса. Передавайте wait: false, только если пользователь хочет смотреть выполнение в терминале сам: тогда ответ подтверждает лишь запуск.",
+	"По умолчанию инструмент ждёт завершения операции до получаса. При wait: false ответ подтверждает только запуск. Для отладки сценария передавайте test_vanessaSessionRun параметр wait: false, затем проверяйте test_vanessaSessionStatus по полученному runId.",
 	"",
 	"Неуспех приходит с признаком ошибки: упавшие тесты, ошибки проверки, ненулевой код возврата, обрыв связи с расширением. Такой ответ нельзя считать выполненной работой.",
 	"",
@@ -160,8 +160,19 @@ export async function runTool(
 			projectPath,
 			timeoutMs
 		);
+		const failed = isFailedResult(result);
+		// В отличие от терминальной команды, VA при wait: false подтверждает приём идентификатором.
+		if (!failed && !wait && commandId === "1c-platform-tools.test.vanessaSessionRun") {
+			const runId = (result as { data?: { runId?: unknown } } | undefined)?.data?.runId;
+			if (typeof runId !== "string" || !runId.trim()) {
+				return {
+					isError: true,
+					content: [{ type: "text", text: "VA не подтвердила запуск. Проверьте состояние сеанса, runId не получен." }],
+				};
+			}
+		}
 		const text = formatCommandResult(result, returnsOutcome);
-		return isFailedResult(result)
+		return failed
 			? { content: [{ type: "text", text }], isError: true }
 			: { content: [{ type: "text", text }] };
 	} catch (err) {

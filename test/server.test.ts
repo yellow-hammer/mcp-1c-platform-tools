@@ -152,6 +152,79 @@ describe("createMcpServer", () => {
 		await client.close();
 	});
 
+	it("вызовы сеанса Vanessa передают путь, сценарий и идентификатор прогона", async () => {
+		const runId = "ee44af55-f5ee-42ad-9553-72f453b03f4a";
+		const gateway = new FakeGateway([
+			{ id: "1c-platform-tools.test.vanessaSessionRun", supportsWait: true },
+			{ id: "1c-platform-tools.test.vanessaSessionStatus", supportsWait: true },
+			{ id: "1c-platform-tools.test.vanessaSessionStop", supportsWait: true },
+		], { success: true, exitCode: 0, stdout: "", stderr: "", data: { runId } });
+		const client = await connect(gateway);
+		try {
+			const missing = await client.callTool({ name: "test_vanessaSessionRun", arguments: { featurePath: " " } });
+			assert.strictEqual(missing.isError, true);
+			for (const blank of ["", "  "]) {
+				const invalid = await client.callTool({
+					name: "test_vanessaSessionRun", arguments: { featurePath: "features/Валюты.feature", scenario: blank },
+				});
+				assert.strictEqual(invalid.isError, true);
+				for (const name of ["test_vanessaSessionStatus", "test_vanessaSessionStop"]) {
+					assert.strictEqual((await client.callTool({ name, arguments: { runId: blank } })).isError, true);
+				}
+			}
+			assert.deepStrictEqual(gateway.calls, []);
+
+			const run = await client.callTool({
+				name: "test_vanessaSessionRun",
+				arguments: { projectPath: "C:/work/erp", featurePath: "features/Валюты.feature", scenario: "Открытие списка валют" },
+			});
+			assert.notStrictEqual(run.isError, true);
+			const background = await client.callTool({
+				name: "test_vanessaSessionRun",
+				arguments: { featurePath: "features/Валюты.feature", wait: false },
+			});
+			assert.notStrictEqual(background.isError, true);
+			assert.ok(JSON.stringify(background.content).includes(runId));
+			const status = await client.callTool({ name: "test_vanessaSessionStatus", arguments: { runId } });
+			assert.notStrictEqual(status.isError, true);
+			const stop = await client.callTool({ name: "test_vanessaSessionStop", arguments: { runId } });
+			assert.notStrictEqual(stop.isError, true);
+			assert.deepStrictEqual(gateway.calls, [
+				{
+					commandId: "1c-platform-tools.test.vanessaSessionRun",
+					args: [{ wait: true, featurePath: "features/Валюты.feature", scenario: "Открытие списка валют" }],
+					projectPath: "C:/work/erp",
+				},
+				{
+					commandId: "1c-platform-tools.test.vanessaSessionRun",
+					args: [{ wait: false, featurePath: "features/Валюты.feature" }],
+					projectPath: undefined,
+				},
+				{ commandId: "1c-platform-tools.test.vanessaSessionStatus", args: [{ wait: true, runId }], projectPath: undefined },
+				{ commandId: "1c-platform-tools.test.vanessaSessionStop", args: [{ wait: true, runId }], projectPath: undefined },
+			]);
+		} finally {
+			await client.close();
+		}
+	});
+
+	it("VA без ожидания сообщает отказ и не подтверждает запуск без runId", async () => {
+		for (const result of [null, { success: true, exitCode: 0 }, { success: false, exitCode: -1, stderr: "INVALID_PARAMS" }]) {
+			const gateway = new FakeGateway([{ id: "1c-platform-tools.test.vanessaSessionRun", supportsWait: true }], result);
+			const client = await connect(gateway);
+			try {
+				const reply = await client.callTool({
+					name: "test_vanessaSessionRun",
+					arguments: { featurePath: "features/Валюты.feature", scenario: "Нет такого сценария", wait: false },
+				});
+				assert.strictEqual(reply.isError, true);
+				assert.match(JSON.stringify(reply.content), result?.success === false ? /INVALID_PARAMS/ : /runId/);
+			} finally {
+				await client.close();
+			}
+		}
+	});
+
 	it("запрос к OData передаёт тело записи и параметры выборки команде", async () => {
 		const gateway = new FakeGateway([
 			{ id: "1c-platform-tools.odata.query", title: "Запрос к OData", category: "1С: OData", supportsWait: true },
