@@ -10,6 +10,8 @@ esbuild.config.mjs
 .vscode/**
 .gitignore
 .cursor/**
+.agents/**
+AGENTS.md
 cliff.toml
 
 # Публикация в MCP Registry и npm (не нужны в VSIX)
