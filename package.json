@@ -83,7 +83,7 @@
     "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.28.1",
     "tsx": "^4.23.1",
-    "typescript": "^5.9.3"
+    "typescript": "^7.1.2"
   },
   "type": "module",
   "overrides": {
