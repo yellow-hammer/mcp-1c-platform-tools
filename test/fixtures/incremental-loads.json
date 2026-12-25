@@ -1,0 +1,14 @@
+[
+	{
+		"id": "1c-platform-tools.cf.loadIncrement",
+		"title": "Загрузить изменения конфигурации в ИБ. Параметр sha используется только в vanessa-runner 2.x",
+		"category": "1С: Конфигурация",
+		"supportsWait": true
+	},
+	{
+		"id": "1c-platform-tools.cfe.loadIncrement",
+		"title": "Загрузить изменения расширений в ИБ с помощью vanessa-runner 3 или новее",
+		"category": "1С: Расширения",
+		"supportsWait": true
+	}
+]

@@ -42,7 +42,8 @@ const settingsShape = {
 const shaShape = {
 	sha: z
 		.string()
-		.describe("SHA коммита для инкрементальной загрузки. Пустая строка — полная загрузка"),
+		.optional()
+		.describe("SHA предыдущей загрузки для vanessa-runner 2.x с обновлением БД. Пустая строка запускает полную загрузку"),
 } as const;
 
 /** Команды тестовых расширений: отбор такой же, как у расширений решения. */
@@ -273,6 +274,7 @@ const LOAD_COMMANDS = [
 	"1c-platform-tools.cf.loadByList",
 	"1c-platform-tools.cf.loadIncrement",
 	"1c-platform-tools.cfe.load",
+	"1c-platform-tools.cfe.loadIncrement",
 ];
 
 const updateDbShape = {
