@@ -27,9 +27,12 @@ describe("paramsForCommand", () => {
 		assert.ok(shape.includes("settingsFile"), "настройки прогона нужны");
 	});
 
-	it("инкрементальная загрузка получает sha", () => {
+	it("при загрузке изменений sha есть только у конфигурации", () => {
 		assert.ok(keys("1c-platform-tools.cf.loadIncrement").includes("sha"));
 		assert.ok(!keys("1c-platform-tools.cf.load").includes("sha"));
+		const cfe = keys("1c-platform-tools.cfe.loadIncrement");
+		assert.ok(!cfe.includes("sha"));
+		assert.ok(cfe.includes("extensions") && cfe.includes("updateDb"));
 	});
 
 	it("выбор профиля получает profile и обходится без настроек прогона", () => {

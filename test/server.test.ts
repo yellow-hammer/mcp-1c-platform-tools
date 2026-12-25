@@ -7,12 +7,14 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert";
+import { readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
 import type { CommandDescriptor } from "../src/commandDescriptor.js";
 import { ChannelError } from "../src/channelClient.js";
 import { createMcpServer, CommandGateway, type McpServerOptions } from "../src/server.js";
+import { fixturePath } from "./helpers/fakeWindow.js";
 
 /** Вызов команды, записанный подделкой шлюза. */
 interface RecordedCall {
@@ -52,6 +54,12 @@ class FakeGateway implements CommandGateway {
 	}
 }
 
+/**
+ * В окне VS Code с проектом 1C:Конфигуратор взять MCP_1C_WINDOW из getMcpWindow().
+ * Из ответа listCommands по IPC сохранить cf.loadIncrement и cfe.loadIncrement.
+ */
+const incrementalLoads: CommandDescriptor[] = JSON.parse(readFileSync(fixturePath("incremental-loads.json"), "utf8"));
+
 const DESCRIPTORS: CommandDescriptor[] = [
 	{
 		id: "1c-platform-tools.test.xunit",
@@ -59,12 +67,7 @@ const DESCRIPTORS: CommandDescriptor[] = [
 		category: "1C: Тестирование",
 		supportsWait: true,
 	},
-	{
-		id: "1c-platform-tools.cf.loadIncrement",
-		title: "Загрузить изменения (git diff)",
-		category: "1C: Конфигурация",
-		supportsWait: true,
-	},
+	...incrementalLoads,
 	{
 		id: "1c-platform-tools.run.designer",
 		title: "Запустить Конфигуратор",
@@ -104,7 +107,8 @@ describe("createMcpServer", () => {
 
 		assert.ok(xunitProps.includes("projectPath") && xunitProps.includes("wait"));
 		assert.ok(!xunitProps.includes("sha"), "sha прогону тестов не нужен");
-		assert.ok(incrementProps.includes("sha"), "инкрементальной загрузке sha нужен");
+		assert.ok(incrementProps.includes("sha"));
+		assert.ok(!increment?.inputSchema.required?.includes("sha"));
 		await client.close();
 	});
 
@@ -143,12 +147,28 @@ describe("createMcpServer", () => {
 
 		await client.callTool({
 			name: "cf_loadInc",
-			arguments: { projectPath: "C:/work/erp", sha: "", updateDb: true },
+			arguments: { projectPath: "C:/work/erp", updateDb: true },
 		});
 
 		const flags = (gateway.calls[0].args?.[0] ?? {}) as Record<string, unknown>;
 		assert.strictEqual(flags.updateDb, true, "параметр команды должен доходить до расширения");
+		assert.ok(!("sha" in flags));
 		assert.ok(!('projectPath' in flags), "projectPath адресует проект, а не команду");
+		await client.close();
+	});
+
+	it("cfe_loadInc передаёт выбранные расширения и режим обновления БД", async () => {
+		const gateway = new FakeGateway(DESCRIPTORS);
+		const client = await connect(gateway);
+		const extensions = ["МоёРасширение"];
+		for (const updateDb of [true, false]) {
+			await client.callTool({ name: "cfe_loadInc", arguments: { extensions, updateDb } });
+			const call = gateway.calls.at(-1);
+			assert.strictEqual(call?.commandId, "1c-platform-tools.cfe.loadIncrement");
+			const flags = call.args?.[0] as Record<string, unknown>;
+			assert.deepStrictEqual(flags.extensions, extensions);
+			assert.strictEqual(flags.updateDb, updateDb);
+		}
 		await client.close();
 	});
 
