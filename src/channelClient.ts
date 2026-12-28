@@ -164,6 +164,21 @@ export class ChannelClient {
 			}, effectiveTimeout);
 
 			socket.on("error", onError);
+			// Окно перезагрузили или закрыли: ошибки сокета нет, а ответа уже не будет
+			socket.on("close", () => {
+				if (finished) {
+					return;
+				}
+				finished = true;
+				clearTimeout(timeout);
+				logger.error(`канал: соединение закрыто без ответа на ${method}`);
+				reject(
+					new Error(
+						"Окно 1C: Platform Tools закрыло соединение, не прислав ответ: исход вызова неизвестен. " +
+							"Проверьте состояние проекта и повторите вызов"
+					)
+				);
+			});
 
 			// Декодер держит байты символа, разорванного между порциями: иначе кириллица на стыке портится
 			const decoder = new StringDecoder("utf8");
