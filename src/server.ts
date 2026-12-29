@@ -10,7 +10,7 @@ import type { CommandDescriptor } from "./commandDescriptor.js";
 import { formatCommandResult, isFailedResult } from "./formatCommandResult.js";
 import { logger } from "./loggerServer.js";
 import { describeCommand, uniqueToolName } from "./toolName.js";
-import { paramsForCommand } from "./toolParams.js";
+import { inputSchemaForCommand } from "./toolParams.js";
 
 /**
  * Таймаут для команд без ожидания (мс).
@@ -82,7 +82,7 @@ export interface CommandGateway {
  * Параметры вызова инструмента: набор полей зависит от команды.
  *
  * Поля, кроме projectPath и wait, уходят команде расширения как есть, поэтому
- * новый параметр в схеме инструмента ({@link paramsForCommand}) начинает работать
+ * новый параметр в схеме инструмента ({@link inputSchemaForCommand}) начинает работать
  * без правок здесь.
  */
 export interface ToolParams {
@@ -222,7 +222,7 @@ export async function createMcpServer(
 					uniqueToolName(descriptor.id, usedNames),
 					{
 						description: describeCommand(descriptor),
-						inputSchema: paramsForCommand(descriptor.id),
+						inputSchema: inputSchemaForCommand(descriptor.id),
 					},
 					async (input) => runTool(gateway, descriptor.id, input as unknown as ToolParams, descriptor.supportsWait !== false)
 				);

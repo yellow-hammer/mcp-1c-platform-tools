@@ -172,6 +172,50 @@ describe("createMcpServer", () => {
 		await client.close();
 	});
 
+	it("сеанс YAxUnit передаёт один модуль, сохраняет отбор и отклоняет пустые параметры", async () => {
+		const commandId = "1c-platform-tools.test.yaxunitSessionRun";
+		const gateway = new FakeGateway([{ id: commandId, supportsWait: true }]);
+		const client = await connect(gateway);
+		const name = "test_yaxunitSessionRun";
+		const projectPath = "C:/work/erp";
+		const modulePath = "tests/cfe/tests/CommonModules/ТестыСкидки/Ext/Module.bsl";
+		const methods = ["ОптоваяСкидка", "СкидкаНаКомплект"];
+		try {
+			for (const params of [{}, { modulePath: " " }, { modulePath, methods: [] },
+				{ modulePath, methods: [" "] }, { modulePath, wait: false }]) {
+				assert.strictEqual((await client.callTool({ name, arguments: params })).isError, true);
+			}
+			assert.deepStrictEqual(gateway.calls, []);
+			await client.callTool({ name, arguments: { projectPath, modulePath, methods } });
+			await client.callTool({ name, arguments: { modulePath } });
+			assert.deepStrictEqual(gateway.calls, [
+				{ commandId, args: [{ wait: true, modulePath, methods }], projectPath },
+				{ commandId, args: [{ wait: true, modulePath }], projectPath: undefined },
+			]);
+		} finally {
+			await client.close();
+		}
+	});
+
+	it("опечатка в отборе или подмена профиля не запускает модуль YAxUnit", async () => {
+		const gateway = new FakeGateway([{ id: "1c-platform-tools.test.yaxunitSessionRun", supportsWait: true }]);
+		const client = await connect(gateway);
+		const modulePath = "tests/cfe/tests/CommonModules/ТестыСкидки/Ext/Module.bsl";
+		try {
+			for (const params of [
+				{ method: "ОптоваяСкидка" },
+				{ settingsFile: "another.json" },
+				{ methods: ["ОптоваяСкидка"], ibConnection: "/F./another" },
+			]) {
+				const result = await client.callTool({ name: "test_yaxunitSessionRun", arguments: { modulePath, ...params } });
+				assert.strictEqual(result.isError, true);
+			}
+			assert.deepStrictEqual(gateway.calls, []);
+		} finally {
+			await client.close();
+		}
+	});
+
 	it("вызовы сеанса Vanessa передают путь, сценарий и идентификатор прогона", async () => {
 		const runId = "ee44af55-f5ee-42ad-9553-72f453b03f4a";
 		const gateway = new FakeGateway([
