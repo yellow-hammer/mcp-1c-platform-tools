@@ -123,8 +123,11 @@ describe("ChannelClient: окно не слушает", () => {
 	it("ошибка подключения говорит, что окно недоступно", async () => {
 		const { pipe, dir } = channelPath();
 		try {
+			const activeTimers = () => process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
+			const before = activeTimers();
 			const client = new ChannelClient({ pipe, token: "t", timeoutMs: 2000 });
 			await assert.rejects(() => client.request("ping"), /Не удалось подключиться к окну 1C: Platform Tools/);
+			assert.strictEqual(activeTimers(), before, "таймер снят: иначе он держит процесс до конца таймаута");
 		} finally {
 			if (dir) {
 				fs.rmSync(dir, { recursive: true, force: true });
@@ -147,7 +150,12 @@ describe("ChannelClient: обрыв связи", () => {
 			await new Promise<void>((resolve) => server.listen(pipe, () => resolve()));
 			try {
 				const client = new ChannelClient({ pipe, token: "t", timeoutMs: 60_000 });
-				await assert.rejects(client.executeCommand("cmd.a", [], "/p", 5000), /закрыло соединение/);
+				await assert.rejects(client.executeCommand("cmd.a", [], "/p", 5000), (error: Error) => {
+					assert.match(error.message, /Соединение с окном 1C: Platform Tools закрыто\. Результат вызова неизвестен\./);
+					// Окно могло выполнить команду до обрыва: повтор запустил бы её второй раз
+					assert.doesNotMatch(error.message, /повторите/);
+					return true;
+				});
 			} finally {
 				await new Promise<void>((resolve) => server.close(() => resolve()));
 				if (dir) {
