@@ -292,6 +292,22 @@ describe("isFailedResult", () => {
 		assert.strictEqual(isFailedResult(result), true);
 	});
 
+	it("ненулевой код возврата — провал и при зелёном отчёте", () => {
+		const result = {
+			success: false,
+			exitCode: 1,
+			tests: {
+				total: 5, passed: 5, failed: 0, errors: 0, skipped: 0,
+				reportPath: "build/out/junit", failedTests: [],
+			},
+		};
+		assert.strictEqual(isFailedResult(result), true);
+		const text = formatCommandResult(result);
+		assert.match(text, /^Ошибка \(exitCode: 1\)/);
+		assert.match(text, /Тесты в отчёте прошли: 5 из 5/);
+		assert.doesNotMatch(text, /Тесты пройдены/);
+	});
+
 	it("пустой отчёт — провал: тестов не было", () => {
 		const result = {
 			success: true,

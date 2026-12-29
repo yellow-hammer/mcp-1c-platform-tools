@@ -158,11 +158,15 @@ function formatStructured(r: StructuredCommandResult): string {
 	if (r.tests) {
 		const t = r.tests;
 		const green = t.failed === 0 && t.errors === 0 && t.total > 0;
-		lines.push(
-			green
-				? `Тесты пройдены: ${t.passed} из ${t.total}${t.skipped > 0 ? ` (пропущено: ${t.skipped})` : ""}`
-				: `Тесты не пройдены: упало ${t.failed}, ошибок ${t.errors}, успешно ${t.passed} из ${t.total}`
-		);
+		const passed = `${t.passed} из ${t.total}${t.skipped > 0 ? ` (пропущено: ${t.skipped})` : ""}`;
+		if (!green) {
+			lines.push(`Тесты не пройдены: упало ${t.failed}, ошибок ${t.errors}, успешно ${t.passed} из ${t.total}`);
+		} else if (r.success) {
+			lines.push(`Тесты пройдены: ${passed}`);
+		} else {
+			// Отчёт мог остаться неполным: прогон оборвался после записанных тестов
+			lines.push(`Ошибка (exitCode: ${r.exitCode})`, `Тесты в отчёте прошли: ${passed}`);
+		}
 		lines.push(`Отчёт: ${t.reportPath}`);
 		if (t.failedTests.length > 0) {
 			lines.push("Упавшие тесты:");
@@ -239,7 +243,9 @@ export function isFailedResult(result: unknown): boolean {
 	}
 	if (result.tests) {
 		const t = result.tests;
-		return t.failed > 0 || t.errors > 0 || t.total === 0;
+		if (t.failed > 0 || t.errors > 0 || t.total === 0) {
+			return true;
+		}
 	}
 	return !result.success;
 }
