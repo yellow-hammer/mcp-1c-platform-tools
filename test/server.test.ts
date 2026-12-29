@@ -172,6 +172,40 @@ describe("createMcpServer", () => {
 		await client.close();
 	});
 
+	it("команды схемы компоновки передают адрес и вложенные объекты без потерь", async () => {
+		const gateway = new FakeGateway(["read", "apply", "query", "templateAdd"].map((name) => (
+			{ id: `1c-platform-tools.dcs.${name}`, supportsWait: true }
+		)));
+		const client = await connect(gateway);
+		const path = "src/cf/Reports/АнализПродаж/Templates/ОсновнаяСхема/Ext/Template.xml";
+		const calls: Array<[string, Record<string, unknown>]> = [
+			["read", { path, variant: "Основной" }],
+			["apply", { path, op: "cf-dcs-add-parameter", params: { payload: { name: "Период", valueType: { types: ["xs:dateTime"] } } } }],
+			["query", { action: "apply", path, dataSet: "Продажи", model: { queries: [{ fields: [{ name: "Сумма" }] }] }, eol: "\r\n", autofill: false }],
+			["query", { action: "parse", text: "ВЫБРАТЬ 1" }],
+			["templateAdd", { ownerPath: "src/cf/Reports/АнализПродаж.xml", name: "Схема", makeMain: true }],
+		];
+		try {
+			const { tools } = await client.listTools();
+			// Cursor отбрасывает весь список инструментов из-за propertyNames
+			assert.ok(!JSON.stringify(tools).includes("propertyNames"));
+			for (const [name, args] of calls) {
+				const result = await client.callTool({ name: `dcs_${name}`, arguments: args });
+				assert.notStrictEqual(result.isError, true, JSON.stringify(result.content));
+			}
+			assert.deepStrictEqual(
+				gateway.calls.map(({ commandId, args }) => [commandId, args]),
+				calls.map(([name, args]) => [`1c-platform-tools.dcs.${name}`, [{ wait: true, ...args }]])
+			);
+			for (const args of [{}, { path: "" }]) {
+				assert.strictEqual((await client.callTool({ name: "dcs_read", arguments: args })).isError, true);
+			}
+			assert.strictEqual(gateway.calls.length, calls.length, "без path команда не вызывается");
+		} finally {
+			await client.close();
+		}
+	});
+
 	it("сеанс YAxUnit передаёт один модуль, сохраняет отбор и отклоняет пустые параметры", async () => {
 		const commandId = "1c-platform-tools.test.yaxunitSessionRun";
 		const gateway = new FakeGateway([{ id: commandId, supportsWait: true }]);

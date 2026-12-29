@@ -12,7 +12,7 @@ function keys(commandId: string): string[] {
 
 describe("paramsForCommand", () => {
 	it("общие параметры есть у любой команды", () => {
-		for (const id of ["1c-platform-tools.test.runXUnit", "1c-platform-tools.env.selectProfile"]) {
+		for (const id of ["1c-platform-tools.test.xunit", "1c-platform-tools.env.selectProfile"]) {
 			const shape = keys(id);
 			assert.ok(shape.includes("projectPath"), `projectPath у ${id}`);
 			assert.ok(shape.includes("wait"), `wait у ${id}`);
@@ -20,7 +20,7 @@ describe("paramsForCommand", () => {
 	});
 
 	it("прогон тестов не получает sha, frameworks и параметры Предприятия", () => {
-		const shape = keys("1c-platform-tools.test.runXUnit");
+		const shape = keys("1c-platform-tools.test.xunit");
 		assert.ok(!shape.includes("sha"));
 		assert.ok(!shape.includes("frameworks"));
 		assert.ok(!shape.includes("execute"));
@@ -55,7 +55,7 @@ describe("paramsForCommand", () => {
 		assert.ok(shape.includes("pipeline"));
 		assert.ok(shape.includes("profile"));
 		assert.ok(shape.includes("environment"));
-		assert.ok(!keys("1c-platform-tools.test.runXUnit").includes("environment"));
+		assert.ok(!keys("1c-platform-tools.test.xunit").includes("environment"));
 	});
 
 	it("настройка тестов получает frameworks", () => {
@@ -203,5 +203,84 @@ describe("paramsForCommand: каталоги расширений из базы"
 		assert.match(init, /в базе/);
 		assert.match(init, /сохранённый выбор/);
 		assert.match(dump, /сохранённый выбор/);
+	});
+});
+
+describe("paramsForCommand: схема компоновки данных", () => {
+	const expected: Record<string, string[]> = {
+		read: ["path", "projectPath", "variant", "wait"],
+		apply: ["op", "params", "path", "projectPath", "wait"],
+		validate: ["path", "projectPath", "wait"],
+		typeDictionary: ["path", "projectPath", "wait"],
+		query: ["action", "autofill", "dataSet", "eol", "lang", "model", "path", "projectPath", "text", "wait"],
+		templateAdd: ["makeMain", "name", "ownerPath", "projectPath", "wait"],
+		templateRemove: ["name", "ownerPath", "projectPath", "wait"],
+	};
+	for (const [command, params] of Object.entries(expected)) {
+		it(`dcs.${command} получает свои параметры без настроек прогона`, () => {
+			assert.deepStrictEqual(keys(`1c-platform-tools.dcs.${command}`), params);
+		});
+	}
+
+	it("обязательны адрес файла, операция, действие и имя макета", () => {
+		const required = (command: string) => Object.entries(paramsForCommand(`1c-platform-tools.dcs.${command}`))
+			.filter(([, schema]) => !schema.safeParse(undefined).success)
+			.map(([name]) => name)
+			.sort();
+		assert.deepStrictEqual(required("read"), ["path"]);
+		assert.deepStrictEqual(required("apply"), ["op", "path"]);
+		assert.deepStrictEqual(required("validate"), ["path"]);
+		assert.deepStrictEqual(required("typeDictionary"), ["path"]);
+		assert.deepStrictEqual(required("query"), ["action"], "parse по text и build обходятся без path");
+		assert.deepStrictEqual(required("templateAdd"), ["name", "ownerPath"]);
+		assert.deepStrictEqual(required("templateRemove"), ["name", "ownerPath"]);
+	});
+});
+
+describe("paramsForCommand: только действующие параметры", () => {
+	const settingsOf = (command: string) =>
+		keys(`1c-platform-tools.${command}`).filter((name) => name === "settingsFile" || name === "ibConnection");
+
+	it("команды без vanessa-runner не получают settingsFile и ibConnection", () => {
+		for (const command of [
+			"debug.measure.start", "server.start", "serviceFiles.createEnvJson", "edt.validate", "run.edt", "dcs.read",
+			"package.build", "tasks.edit", "syntaxCheck.refresh", "syntaxCheck.clear",
+			"cf.convert", "cfe.convert", "cfe.borrowObject", "epf.clearCache", "epf.addBspRegistration",
+			"test.allure", "test.configure", "test.mutatos", "test.onescript",
+		]) {
+			assert.deepStrictEqual(settingsOf(command), [], command);
+		}
+	});
+
+	it("команды vanessa-runner и сеанс Vanessa Automation сохраняют оба параметра", () => {
+		for (const command of [
+			"infobase.create", "infobase.dumpDt", "cf.load", "cf.decompile", "cfe.load", "cfe.initializeFromIb",
+			"epf.compileReport", "epf.run", "run.enterprise", "run.designer", "syntaxCheck.run", "odata.setup",
+			"test.xunit", "test.vanessa", "test.yaxunit", "test.addYaxunit", "test.loadExtensions", "test.compileEpf",
+			"test.vanessaSessionStart", "test.vanessaSessionRun", "test.vanessaSessionStatus", "test.vanessaSessionStop",
+			"session.lock", "session.kill", "session.lockJobs",
+		]) {
+			assert.deepStrictEqual(settingsOf(command), ["settingsFile", "ibConnection"].sort(), command);
+		}
+	});
+
+	it("из двух настроек остаётся та, которую команда читает", () => {
+		assert.deepStrictEqual(settingsOf("infobase.initialize"), ["ibConnection"], "файл настроек у команды свой");
+		assert.deepStrictEqual(settingsOf("test.validateEdt"), ["settingsFile"], "базы у проверки EDT нет");
+		assert.deepStrictEqual(settingsOf("session.list"), ["settingsFile"], "в 3.x строки подключения у команд кластера нет");
+	});
+
+	it("заимствование объекта не получает выбор расширений", () => {
+		assert.deepStrictEqual(keys("1c-platform-tools.cfe.borrowObject"), ["projectPath", "wait"]);
+	});
+
+	it("параметры блокировки есть только у команд, которые их применяют", () => {
+		const lockOf = (command: string) => keys(`1c-platform-tools.session.${command}`)
+			.filter((name) => ["accessCode", "lockEnd", "lockMessage", "lockStart"].includes(name));
+		assert.deepStrictEqual(lockOf("lock"), ["accessCode", "lockEnd", "lockMessage", "lockStart"]);
+		assert.deepStrictEqual(lockOf("unlock"), ["accessCode"]);
+		for (const command of ["kill", "checkClosed", "list", "lockJobs", "unlockJobs"]) {
+			assert.deepStrictEqual(lockOf(command), [], command);
+		}
 	});
 });

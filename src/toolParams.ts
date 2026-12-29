@@ -27,7 +27,7 @@ const commonShape = {
 		),
 } as const;
 
-/** Настройки прогона: применимы к командам, которые запускают vanessa-runner. */
+/** Настройки прогона: применимы к командам из SETTINGS_COMMANDS. */
 const settingsShape = {
 	settingsFile: z
 		.string()
@@ -134,16 +134,21 @@ const vanessaRunIdShape = {
 		.describe("Идентификатор из test_vanessaSessionRun. При несовпадении команда отклоняется. Без поля выбирается последний прогон"),
 } as const;
 
-/** Управление сеансами: параметры разового вызова, подключение берётся из профиля. */
-const sessionShape = {
-	lockMessage: z
-		.string()
-		.optional()
-		.describe("Сообщение пользователю при попытке начать сеанс в заблокированной базе"),
+/** Код допуска: нужен запрету начала сеансов и его снятию. */
+const sessionAccessShape = {
 	accessCode: z
 		.string()
 		.optional()
 		.describe("Код допуска: с ним можно войти в базу, где начало сеансов запрещено"),
+} as const;
+
+/** Запрет начала сеансов: сообщение, код допуска и время блокировки. */
+const sessionLockShape = {
+	...sessionAccessShape,
+	lockMessage: z
+		.string()
+		.optional()
+		.describe("Сообщение пользователю при попытке начать сеанс в заблокированной базе"),
 	lockStart: z
 		.string()
 		.optional()
@@ -380,18 +385,166 @@ const odataSetupShape = {
 		.describe("Добавить к ответу объекты проекта вне состава (имена наборов OData): их можно включить через include"),
 } as const;
 
-/** Команды, которым не нужны настройки vanessa-runner. */
-const WITHOUT_SETTINGS = [
-	"1c-platform-tools.env.",
-	"1c-platform-tools.launch.",
-	"1c-platform-tools.dependencies.",
-	"1c-platform-tools.oscript.",
-	"1c-platform-tools.components.",
-	"1c-platform-tools.pipelines.",
-	"1c-platform-tools.project.",
+/** Файл схемы компоновки: адрес для чтения, проверки и правок. */
+const dcsPathShape = {
+	path: z
+		.string()
+		.min(1)
+		.describe(
+			"Файл содержимого макета: Templates/<Имя>/Ext/Template.xml выгрузки конфигуратора или Template.dcs проекта EDT, " +
+			"либо описание макета рядом с ним. Относительный путь считается от корня проекта"
+		),
+} as const;
+
+/** Владелец и имя макета со схемой компоновки. */
+const dcsTemplateShape = {
+	ownerPath: z
+		.string()
+		.min(1)
+		.describe(
+			"Описание владельца макета: XML объекта выгрузки конфигуратора или .mdo проекта EDT, " +
+			"для общего макета Configuration.xml или Configuration.mdo. Относительный путь считается от корня проекта"
+		),
+	name: z.string().min(1).describe("Имя макета"),
+} as const;
+
+/**
+ * Параметры команд схемы компоновки данных.
+ *
+ * Вложенные объекты описаны через looseObject: z.object отбросил бы их поля,
+ * а z.record даёт propertyNames, из-за которого Cursor отбрасывает весь список инструментов.
+ */
+const DCS_SHAPES: Record<string, ToolParamsShape> = {
+	"1c-platform-tools.dcs.read": {
+		...dcsPathShape,
+		variant: z
+			.string()
+			.min(1)
+			.optional()
+			.describe("Имя варианта настроек: в ответе будут его настройки. Без параметра возвращается список вариантов"),
+	},
+	"1c-platform-tools.dcs.apply": {
+		path: dcsPathShape.path.describe(
+			`${dcsPathShape.path.description}. Для cf-dcs-template-add и cf-dcs-template-remove это описание владельца макета`
+		),
+		op: z
+			.string()
+			.min(1)
+			.describe("Операция правки, например cf-dcs-add-parameter. На неизвестную операцию команда отвечает списком доступных"),
+		params: z
+			.looseObject({})
+			.optional()
+			.describe(
+				"Поля операции, например {\"name\":\"Период\",\"payload\":{…}}. " +
+				"Если полей не хватает, отказ перечисляет нужные"
+			),
+	},
+	"1c-platform-tools.dcs.validate": dcsPathShape,
+	"1c-platform-tools.dcs.typeDictionary": dcsPathShape,
+	"1c-platform-tools.dcs.query": {
+		action: z
+			.enum(["parse", "build", "apply"])
+			.describe(
+				"parse разбирает text или запрос набора (path и dataSet), build собирает текст по model, " +
+				"apply записывает text или model в набор (path и dataSet)"
+			),
+		path: dcsPathShape.path
+			.optional()
+			.describe(`${dcsPathShape.path.description}. Нужен для apply и для parse без text`),
+		dataSet: z
+			.string()
+			.min(1)
+			.optional()
+			.describe("Набор-запрос схемы: имя или путь «Объединение/Дочерний». Нужен для apply и для parse без text"),
+		text: z.string().optional().describe("Текст запроса для parse или apply. В apply передаётся либо text, либо model"),
+		model: z.looseObject({}).optional().describe("Модель запроса из ответа parse: для build или apply"),
+		autofill: z
+			.boolean()
+			.optional()
+			.describe("Для apply: заполнить поля набора по запросу. Без параметра действует настройка автозаполнения набора"),
+		lang: z.enum(["ru", "en"]).optional().describe("Язык ключевых слов в тексте, собранном по model"),
+		eol: z.enum(["\n", "\r\n"]).optional().describe("Перевод строки в тексте, собранном по model"),
+	},
+	"1c-platform-tools.dcs.templateAdd": {
+		...dcsTemplateShape,
+		makeMain: z.boolean().optional().describe("Назначить макет основной схемой компоновки отчёта"),
+	},
+	"1c-platform-tools.dcs.templateRemove": dcsTemplateShape,
+};
+
+/**
+ * Команды, которые читают и settingsFile, и ibConnection: запускают vanessa-runner
+ * либо ищут по этим значениям открытый сеанс Vanessa Automation.
+ */
+const SETTINGS_COMMANDS = [
+	"1c-platform-tools.infobase.create",
+	"1c-platform-tools.infobase.updateDb",
+	"1c-platform-tools.infobase.runUpdateHandlers",
+	"1c-platform-tools.infobase.blockExternalResources",
+	"1c-platform-tools.infobase.dumpDt",
+	"1c-platform-tools.infobase.restoreDt",
+	"1c-platform-tools.infobase.initFromSrc",
+	"1c-platform-tools.cf.load",
+	"1c-platform-tools.cf.loadIncrement",
+	"1c-platform-tools.cf.loadByList",
+	"1c-platform-tools.cf.loadFile",
+	"1c-platform-tools.cf.dump",
+	"1c-platform-tools.cf.dumpIncrement",
+	"1c-platform-tools.cf.unload",
+	"1c-platform-tools.cf.makeDist",
+	"1c-platform-tools.cf.compile",
+	"1c-platform-tools.cf.decompile",
+	"1c-platform-tools.cfe.initializeFromIb",
+	"1c-platform-tools.cfe.load",
+	"1c-platform-tools.cfe.loadIncrement",
+	"1c-platform-tools.cfe.loadByList",
+	"1c-platform-tools.cfe.loadFile",
+	"1c-platform-tools.cfe.dump",
+	"1c-platform-tools.cfe.dumpIncrement",
+	"1c-platform-tools.cfe.unload",
+	"1c-platform-tools.cfe.compile",
+	"1c-platform-tools.cfe.decompile",
+	"1c-platform-tools.cfe.updateDb",
+	"1c-platform-tools.epf.compileProcessor",
+	"1c-platform-tools.epf.decompileProcessor",
+	"1c-platform-tools.epf.compileReport",
+	"1c-platform-tools.epf.decompileReport",
+	"1c-platform-tools.epf.run",
+	"1c-platform-tools.run.enterprise",
+	"1c-platform-tools.run.designer",
+	"1c-platform-tools.odata.setup",
+	"1c-platform-tools.syntaxCheck.run",
+	"1c-platform-tools.session.lock",
+	"1c-platform-tools.session.unlock",
+	"1c-platform-tools.session.kill",
+	"1c-platform-tools.session.checkClosed",
+	"1c-platform-tools.session.lockJobs",
+	"1c-platform-tools.session.unlockJobs",
+	"1c-platform-tools.test.xunit",
+	"1c-platform-tools.test.vanessa",
+	"1c-platform-tools.test.yaxunit",
+	"1c-platform-tools.test.addYaxunit",
+	"1c-platform-tools.test.addVanessaMcp",
+	"1c-platform-tools.test.compileEpf",
+	"1c-platform-tools.test.decompileEpf",
+	"1c-platform-tools.test.vanessaSessionStart",
+	"1c-platform-tools.test.vanessaSessionRun",
+	"1c-platform-tools.test.vanessaSessionStatus",
+	"1c-platform-tools.test.vanessaSessionStop",
+	...TEST_EXTENSION_COMMANDS,
 ];
 
-/** Команды, которым нужны каталоги проекта. */
+/** Команды без строки подключения: проверке EDT база не нужна, список сеансов есть только в 3.x, где базу задаёт профиль. */
+const SETTINGS_FILE_ONLY_COMMANDS = [
+	"1c-platform-tools.test.validateEdt",
+	"1c-platform-tools.session.list",
+];
+
+/** Команда со своим файлом настроек: переданный settingsFile она заменяет файлом инициализации. */
+const INITIALIZE_DATA_COMMAND = "1c-platform-tools.infobase.initialize";
+
+/** Заимствование выбирает расширение в окне: отбор из вызова не читает. */
+const BORROW_OBJECT_COMMAND = "1c-platform-tools.cfe.borrowObject";
 
 /** Схема параметров инструмента: общие поля плюс применимые к команде. */
 export type ToolParamsShape = Record<string, z.ZodTypeAny>;
@@ -407,7 +560,7 @@ export function inputSchemaForCommand(commandId: string) {
 /**
  * Собирает схему параметров под конкретную команду расширения.
  *
- * @param commandId — идентификатор команды (1c-platform-tools.test.runXUnit)
+ * @param commandId — идентификатор команды (1c-platform-tools.test.xunit)
  * @returns поля схемы инструмента
  */
 export function paramsForCommand(commandId: string): ToolParamsShape {
@@ -436,10 +589,16 @@ export function paramsForCommand(commandId: string): ToolParamsShape {
 		};
 	}
 
-	const shape: ToolParamsShape = { ...commonShape };
+	const shape: ToolParamsShape = { ...commonShape, ...DCS_SHAPES[commandId] };
 
-	if (!WITHOUT_SETTINGS.some((prefix) => commandId.startsWith(prefix))) {
+	if (SETTINGS_COMMANDS.includes(commandId)) {
 		Object.assign(shape, settingsShape);
+	}
+	if (SETTINGS_FILE_ONLY_COMMANDS.includes(commandId)) {
+		shape.settingsFile = settingsShape.settingsFile;
+	}
+	if (commandId === INITIALIZE_DATA_COMMAND) {
+		shape.ibConnection = settingsShape.ibConnection;
 	}
 	if (commandId === "1c-platform-tools.cf.loadIncrement") {
 		Object.assign(shape, shaShape);
@@ -453,7 +612,7 @@ export function paramsForCommand(commandId: string): ToolParamsShape {
 	if (commandId === "1c-platform-tools.cfe.initializeFromIb") {
 		Object.assign(shape, initializeExtensionsShape);
 	} else if (
-		commandId.startsWith("1c-platform-tools.cfe.") ||
+		(commandId.startsWith("1c-platform-tools.cfe.") && commandId !== BORROW_OBJECT_COMMAND) ||
 		TEST_EXTENSION_COMMANDS.includes(commandId)
 	) {
 		Object.assign(shape, extensionsShape);
@@ -477,8 +636,11 @@ export function paramsForCommand(commandId: string): ToolParamsShape {
 	if (commandId === "1c-platform-tools.run.enterprise" || commandId === "1c-platform-tools.epf.run") {
 		Object.assign(shape, enterpriseShape);
 	}
-	if (commandId.startsWith("1c-platform-tools.session.")) {
-		Object.assign(shape, sessionShape);
+	if (commandId === "1c-platform-tools.session.lock") {
+		Object.assign(shape, sessionLockShape);
+	}
+	if (commandId === "1c-platform-tools.session.unlock") {
+		Object.assign(shape, sessionAccessShape);
 	}
 	if (commandId === "1c-platform-tools.session.kill") {
 		Object.assign(shape, sessionKillShape);
