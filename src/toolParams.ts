@@ -396,6 +396,14 @@ const WITHOUT_SETTINGS = [
 /** Схема параметров инструмента: общие поля плюс применимые к команде. */
 export type ToolParamsShape = Record<string, z.ZodTypeAny>;
 
+const YAXUNIT_SESSION_COMMAND = "1c-platform-tools.test.yaxunitSessionRun";
+
+/** Не даём опечатке в отборе превратить запуск одного метода в запуск всего модуля. */
+export function inputSchemaForCommand(commandId: string) {
+	const shape = paramsForCommand(commandId);
+	return commandId === YAXUNIT_SESSION_COMMAND ? z.strictObject(shape) : z.object(shape);
+}
+
 /**
  * Собирает схему параметров под конкретную команду расширения.
  *
@@ -416,6 +424,16 @@ export function paramsForCommand(commandId: string): ToolParamsShape {
 	// Запросу к OData нужен только файл профиля с учётной записью: база задаётся адресом публикации
 	if (commandId === ODATA_QUERY_COMMAND) {
 		return { ...commonShape, ...odataQueryShape };
+	}
+
+	if (commandId === YAXUNIT_SESSION_COMMAND) {
+		return {
+			projectPath: commonShape.projectPath,
+			wait: z.literal(true).optional().default(true).describe("Дождаться результата YAxUnit"),
+			modulePath: z.string().trim().min(1).describe("Путь к Module.bsl общего модуля тестов относительно корня проекта"),
+			methods: z.array(z.string().trim().min(1)).min(1).optional()
+				.describe("Имена процедур без имени модуля. Без этого параметра выполняется весь модуль"),
+		};
 	}
 
 	const shape: ToolParamsShape = { ...commonShape };
