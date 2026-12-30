@@ -172,6 +172,18 @@ describe("createMcpServer", () => {
 		await client.close();
 	});
 
+	it("cfe_loadByList передаёт решение об обновлении БД без ожидания завершения", async () => {
+		const commandId = "1c-platform-tools.cfe.loadByList";
+		const gateway = new FakeGateway([{ id: commandId }]);
+		const client = await connect(gateway);
+		for (const updateDb of [false, true]) {
+			const options = { wait: false, updateDb, extensions: ["МоёРасширение"] };
+			await client.callTool({ name: "cfe_loadByList", arguments: options });
+			assert.deepStrictEqual(gateway.calls.at(-1)?.args, [options]);
+		}
+		await client.close();
+	});
+
 	it("сеанс YAxUnit передаёт один модуль, сохраняет отбор и отклоняет пустые параметры", async () => {
 		const commandId = "1c-platform-tools.test.yaxunitSessionRun";
 		const gateway = new FakeGateway([{ id: commandId, supportsWait: true }]);

@@ -274,6 +274,7 @@ const LOAD_COMMANDS = [
 	"1c-platform-tools.cf.loadByList",
 	"1c-platform-tools.cf.loadIncrement",
 	"1c-platform-tools.cfe.load",
+	"1c-platform-tools.cfe.loadByList",
 	"1c-platform-tools.cfe.loadIncrement",
 ];
 
