@@ -126,6 +126,7 @@ export class ChannelClient {
 			let finished = false;
 
 			const cleanup = (): void => {
+				clearTimeout(timeout);
 				if (!socket.destroyed) {
 					socket.destroy();
 				}
@@ -164,6 +165,21 @@ export class ChannelClient {
 			}, effectiveTimeout);
 
 			socket.on("error", onError);
+			// Окно перезагрузили или закрыли: ошибки сокета нет, а ответа уже не будет
+			socket.on("close", () => {
+				if (finished) {
+					return;
+				}
+				finished = true;
+				cleanup();
+				logger.error(`канал: соединение закрыто без ответа на ${method}`);
+				reject(
+					new Error(
+						"Соединение с окном 1C: Platform Tools закрыто. Результат вызова неизвестен. " +
+							"Перед повторным запуском проверьте состояние проекта."
+					)
+				);
+			});
 
 			// Декодер держит байты символа, разорванного между порциями: иначе кириллица на стыке портится
 			const decoder = new StringDecoder("utf8");
@@ -191,7 +207,6 @@ export class ChannelClient {
 					response = JSON.parse(line) as ChannelResponsePayload;
 				} catch (error) {
 					finished = true;
-					clearTimeout(timeout);
 					cleanup();
 					const cause =
 						error instanceof Error
@@ -208,7 +223,6 @@ export class ChannelClient {
 
 				if (response.error) {
 					finished = true;
-					clearTimeout(timeout);
 					cleanup();
 					const error = new ChannelError(
 						response.error.message || "Неизвестная ошибка канала окна",
@@ -221,7 +235,6 @@ export class ChannelClient {
 				}
 
 				finished = true;
-				clearTimeout(timeout);
 				cleanup();
 				resolve(response.result as T);
 			});
