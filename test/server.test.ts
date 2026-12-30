@@ -184,6 +184,15 @@ describe("createMcpServer", () => {
 		await client.close();
 	});
 
+	it("edt_import передаёт имя проекта в окно", async () => {
+		const commandId = "1c-platform-tools.edt.import";
+		const gateway = new FakeGateway([{ id: commandId }]);
+		const client = await connect(gateway);
+		await client.callTool({ name: "edt_import", arguments: { projectName: "УчётДемо" } });
+		assert.deepStrictEqual(gateway.calls.at(-1)?.args, [{ wait: true, projectName: "УчётДемо" }]);
+		await client.close();
+	});
+
 	it("сеанс YAxUnit передаёт один модуль, сохраняет отбор и отклоняет пустые параметры", async () => {
 		const commandId = "1c-platform-tools.test.yaxunitSessionRun";
 		const gateway = new FakeGateway([{ id: commandId, supportsWait: true }]);
