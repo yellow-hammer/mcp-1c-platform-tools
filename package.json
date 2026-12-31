@@ -16,7 +16,7 @@
     "onescript",
     "1c platform tools"
   ],
-  "version": "0.5.3",
+  "version": "0.6.0",
   "publisher": "yellow-hammer",
   "main": "./out/src/extension.js",
   "engines": {
