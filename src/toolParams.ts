@@ -274,6 +274,7 @@ const LOAD_COMMANDS = [
 	"1c-platform-tools.cf.loadByList",
 	"1c-platform-tools.cf.loadIncrement",
 	"1c-platform-tools.cfe.load",
+	"1c-platform-tools.cfe.loadByList",
 	"1c-platform-tools.cfe.loadIncrement",
 ];
 
@@ -440,6 +441,9 @@ export function paramsForCommand(commandId: string): ToolParamsShape {
 
 	if (!WITHOUT_SETTINGS.some((prefix) => commandId.startsWith(prefix))) {
 		Object.assign(shape, settingsShape);
+	}
+	if (commandId === "1c-platform-tools.edt.import") {
+		shape.projectName = z.string().optional().describe("Передайте имя проекта 1C:EDT для импорта конфигурации");
 	}
 	if (commandId === "1c-platform-tools.cf.loadIncrement") {
 		Object.assign(shape, shaShape);
