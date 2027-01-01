@@ -437,6 +437,22 @@ export function paramsForCommand(commandId: string): ToolParamsShape {
 		};
 	}
 
+	if (commandId === "1c-platform-tools.infobase.restoreDt") {
+		return {
+			...commonShape,
+			settingsFile: settingsShape.settingsFile,
+			dtFile: z.string().trim().regex(/\.dt$/i).describe("Путь к файлу .dt, абсолютный или от корня проекта"),
+			ibConnection: z.string().trim().min(1).describe("Строка подключения к базе, содержимое которой будет заменено"),
+			confirmRestore: z.literal(true).describe("Передайте true только после согласия пользователя заменить эту базу из указанного файла"),
+		};
+	}
+	if (commandId === "1c-platform-tools.epf.addBspRegistration") {
+		return {
+			...commonShape,
+			objectPath: z.string().trim().min(1).describe("Путь к файлу .xml или .mdo внешней обработки или отчёта в проекте"),
+			presentation: z.string().trim().min(1).optional().describe("Представление команды БСП. По умолчанию используется имя объекта"),
+		};
+	}
 	const shape: ToolParamsShape = { ...commonShape };
 
 	if (!WITHOUT_SETTINGS.some((prefix) => commandId.startsWith(prefix))) {
