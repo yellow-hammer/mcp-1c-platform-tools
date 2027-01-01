@@ -3,7 +3,7 @@
  */
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { paramsForCommand } from "../src/toolParams.js";
+import { inputSchemaForCommand, paramsForCommand } from "../src/toolParams.js";
 
 /** Имена параметров схемы для команды. */
 function keys(commandId: string): string[] {
@@ -11,6 +11,23 @@ function keys(commandId: string): string[] {
 }
 
 describe("paramsForCommand", () => {
+	it("для восстановления обязательны файл DT, адрес базы и подтверждение замены", () => {
+		const schema = inputSchemaForCommand("1c-platform-tools.infobase.restoreDt");
+		const target = { dtFile: "build/base.dt", ibConnection: "/F./build/ib", confirmRestore: true };
+		assert.ok(schema.safeParse(target).success);
+		for (const change of [{ dtFile: "base.cf" }, { dtFile: undefined }, { ibConnection: " " }, { confirmRestore: false }, { confirmRestore: undefined }]) {
+			assert.ok(!schema.safeParse({ ...target, ...change }).success);
+		}
+	});
+
+	it("регистрация БСП требует объект проекта и не принимает настройки запуска базы", () => {
+		const id = "1c-platform-tools.epf.addBspRegistration";
+		assert.deepStrictEqual(keys(id), ["objectPath", "presentation", "projectPath", "wait"]);
+		const schema = inputSchemaForCommand(id);
+		assert.ok(!schema.safeParse({}).success);
+		assert.ok(schema.safeParse({ objectPath: "src/epf/Печать/Печать.xml" }).success);
+	});
+
 	it("общие параметры есть у любой команды", () => {
 		for (const id of ["1c-platform-tools.test.runXUnit", "1c-platform-tools.env.selectProfile"]) {
 			const shape = keys(id);
